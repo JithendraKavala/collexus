@@ -28,3 +28,4 @@ COMMENT ON COLUMN college_config.tenant_key IS 'Unique identifier for the colleg
 COMMENT ON COLUMN college_config.primary_color IS 'Primary brand color in hex format';
 COMMENT ON COLUMN college_config.theme IS 'JSON configuration for advanced theming';
 
+

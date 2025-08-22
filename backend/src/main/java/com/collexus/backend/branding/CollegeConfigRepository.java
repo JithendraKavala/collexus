@@ -37,3 +37,4 @@ public interface CollegeConfigRepository extends JpaRepository<CollegeConfig, Lo
     Optional<CollegeConfig> findByTenantKeyOrDomain(@Param("identifier") String identifier);
 }
 
+

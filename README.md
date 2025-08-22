@@ -224,3 +224,4 @@ docs: update README with Day-1 instructions
 
 **Status**: Day-1 Complete ✅  
 **Next Milestone**: Authentication & RBAC (Day-2)
+
