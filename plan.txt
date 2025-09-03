@@ -1,0 +1,247 @@
+Awesome — here’s a **concrete, production-minded 14-day plan** for **Collexus (web app only)** using **Next.js (App Router) + Spring Boot** with per-college deployments. It’s scoped to deliver a real MVP with clean UX, SEO-friendly public pages, solid RBAC, and the contest stack (aptitude + coding).
+
+---
+
+# Architecture at a glance
+
+* **Frontend:** Next.js 14 (App Router), TypeScript, **shadcn/ui + Tailwind** (fast, modern, themable), React Hook Form + Zod, TanStack Table, Recharts, Monaco Editor, SWR/React Query.
+* **Backend:** Spring Boot 3, Spring Security (JWT), Spring Data JPA, Flyway, MapStruct.
+* **DB:** PostgreSQL (schema-per-college or DB-per-college). Start with **schema-per-college** for easier ops; isolation is still clear.
+* **Auth:** Backend-issued JWT (short-lived access + refresh). Next.js middleware protects client routes; SSR fetches add Authorization on server.
+* **Storage:** S3-compatible (e.g., Cloudflare R2 / AWS S3) for project images, publication PDFs, event posters.
+* **CI/CD:** GitHub Actions → Vercel (web) + Render/Neon/Railway (API & Postgres). One **env per college**. Sentry for error tracking.
+* **Multi-college strategy:** **One codebase, multi-deploy**. Per-college env/config + branding. Optional domain mapping (`portal.collegeA.ac.in`).
+
+---
+
+## Route & responsibility split (SEO vs app)
+
+### Public (SSR/SSG via Next.js)
+
+* `/` (college landing)
+* `/events` & `/events/[id]`
+* `/projects` & `/projects/[id]` (selected public projects)
+* `/publications` & `/publications/[id]`
+* `/profiles/[slug]` (opt-in public student/teacher profile)
+  These pages call Spring Boot **during SSR** for SEO.
+
+### Authenticated (CSR inside app layout)
+
+* `/app/dashboard` (role-aware)
+* `/app/profile` (self)
+* `/app/projects` (CRUD)
+* `/app/publications` (teachers/admin)
+* `/app/events` (create/manage/RSVP)
+* `/app/contests` (list), `/app/contests/[id]` (coding/aptitude room)
+* `/app/admin` (users, roles, college config)
+  These fetch via CSR with JWT (SWR/React Query).
+
+### Spring Boot API (examples)
+
+```
+POST   /auth/login, /auth/refresh, /auth/logout
+GET    /colleges/:id
+GET    /users/:id, PUT /users/:id
+GET    /projects, POST /projects, GET /projects/:id, PUT/DELETE …
+GET    /publications, POST /publications …
+GET    /events, POST /events, POST /events/:id/rsvp
+GET    /contests, POST /contests
+POST   /contests/:id/submit   // coding/aptitude submissions
+GET    /contests/:id/leaderboard
+```
+
+---
+
+## Data model (high-level)
+
+* **User**(id, email, name, role: STUDENT|TEACHER|ADMIN|RECRUITER, dept, year, bio, avatarUrl, isPublicProfile, createdAt)
+* **Project**(id, userId, title, summary, repoUrl, coverUrl, tags\[], visibility, createdAt)
+* **Publication**(id, authorId, title, abstract, pdfUrl, year, venue)
+* **Event**(id, title, description, startsAt, endsAt, location, organizerId, bannerUrl)
+* **EventAttendee**(eventId, userId, status)
+* **Contest**(id, title, type: CODING|APTITUDE, startsAt, endsAt, rules, visibility)
+* **ContestProblem**(id, contestId, title, statement, inputSpec, outputSpec, points, timeLimit, memoryLimit, type: MCQ|CODE)
+* **Submission**(id, contestId, problemId, userId, lang, code|answers, verdict, score, execTime, memory, createdAt)
+* **CollegeConfig**(id, name, logoUrl, primaryColor, domain, theme, tenantKey)
+
+Multi-tenant: every table includes `tenant_key` (college key) or lives in a separate schema with Flyway per schema.
+
+---
+
+# 14-Day Delivery Plan (web-only)
+
+Each day has **deliverables + acceptance criteria** (AC).
+
+### Day 1 — Repos, environments, scaffolding
+
+* Create mono-repo: `frontend/` (Next.js) + `backend/` (Spring Boot).
+* Tailwind + **shadcn/ui** setup; theme tokens; dark mode toggle.
+* Spring Boot skeleton, Postgres connection, Flyway.
+* **Tenant config** shape & loading via env; favicon/logo swap by tenant.
+  **AC:** both apps run locally; health check `/actuator/health`; Next.js shows tenant branding from env.
+
+### Day 2 — Auth & RBAC
+
+* Spring Security (JWT access + refresh), password hashing, CORS, rate limit.
+* Roles: STUDENT/TEACHER/ADMIN/RECRUITER.
+* Next.js login/register pages, React Hook Form + Zod validation.
+* Middleware to guard `/app/*`; token storage (httpOnly cookie or secure storage) + refresh flow.
+  **AC:** Can register/login; role detected; protected routes redirect when unauthenticated.
+
+### Day 3 — Public SSR pages (SEO)
+
+* Landing `/` with college branding + highlights pulled via SSR.
+* List/detail: `/events`, `/events/[id]` (SSR).
+* Global meta tags, OpenGraph, sitemap, robots.
+  **AC:** View source shows server-rendered content; Lighthouse SEO passes on public pages.
+
+### Day 4 — Profiles (public + private)
+
+* Public `/profiles/[slug]` (SSR; only if `isPublicProfile = true`).
+* Private `/app/profile` (CSR) with edit form (avatar upload to S3).
+* Basic directory (optional): `/profiles` (SSR) with server filtering.
+  **AC:** Student/teacher can edit profile; toggling public flag changes SSR visibility.
+
+### Day 5 — Projects (CRUD)
+
+* Backend: Project entity + endpoints; S3 upload for cover.
+* Frontend: `/app/projects` list + create/edit forms; TanStack Table for lists.
+* Public project showcase page `/projects` (SSR selectable visibility).
+  **AC:** Create/update/delete project as owner; public projects appear SSR.
+
+### Day 6 — Publications (teachers/admin)
+
+* Backend: Publication entity; file (PDF) upload; author linkage.
+* Frontend: `/app/publications` CRUD for teacher/admin; public `/publications` (SSR).
+  **AC:** Teacher can publish a paper with PDF; appears in author profile + public list.
+
+### Day 7 — Events (manage + RSVP)
+
+* Backend: Event + RSVP endpoints.
+* Frontend: `/app/events` create/manage (teacher/admin); RSVP for students.
+* Calendar/list view; ICS download (nice-to-have).
+  **AC:** Create event, RSVP as student; event visible on public SSR listing.
+
+### Day 8 — Contests (skeleton + aptitude)
+
+* Backend: Contest, ContestProblem (MCQ), Submission (answers), leaderboard aggregate.
+* Frontend: `/app/contests` list; contest room for **aptitude** with timer, autosave, submit.
+* Leaderboard page (polling every N seconds).
+  **AC:** Admin creates aptitude contest; students submit; scores/leaderboard compute.
+
+### Day 9 — Coding contests (editor + run pipeline stub)
+
+* Monaco Editor integration; language select (e.g., C++, Java, Python, JS).
+* Submission posts code; **execution adapter** interface (today: mocked or single Docker runner; later: Judge0/self-host).
+* Verdicts: Accepted/Wrong Answer/Compile Error (stub scoring).
+  **AC:** Student submits code; submission recorded; leaderboard updates with points.
+
+### Day 10 — Admin dashboard
+
+* `/app/admin`: user management (role assign), college config (name/logo/colors), content overview (counts, quick actions).
+* Soft delete & audit fields (createdBy/updatedBy).
+  **AC:** Admin can promote/demote roles, update branding, see metrics tiles.
+
+### Day 11 — Recruiter portal (read-only + filters)
+
+* `/app/recruiter`: search/filter students by dept, skills/tags, CGPA (if added later), project tags, contest scores.
+* Profile previews; contact CTA (mailto/LinkedIn).
+  **AC:** Recruiter can filter and open candidate profiles (only public/allow-recruiter-view).
+
+### Day 12 — Non-functional polish
+
+* Validation, empty states, toasts, loading skeletons.
+* Access patterns: indexes, query pagination; N+1 checks.
+* Caching headers for public SSR; SWR caching for CSR lists.
+* Security sweep: CORS per domain, cookie flags, input sanitization, rate limits, size limits for uploads.
+  **AC:** Smooth UX, stable perf, no obvious security gaps.
+
+### Day 13 — Tests, docs, CI/CD
+
+* Backend: unit tests (services), a few slices/integration tests; Flyway migration test.
+* Frontend: a few RTL tests (forms), e2e smoke (Playwright) for auth + CRUD.
+* GitHub Actions: build/test; deploy to Vercel (web) & Render/Neon (API/DB).
+* Sentry wired; environment secrets set; **College A** environment created.
+  **AC:** Green pipelines; prod URL live for College A (custom domain optional).
+
+### Day 14 — UAT, content load, handover
+
+* Seed demo data (10 students, 2 teachers, 6 projects, 4 pubs, 3 events, 1 aptitude + 1 coding contest).
+* UAT script run-through per role; fix blockers.
+* Create “Add new college” runbook (how to spin a new env quickly).
+  **AC:** MVP signed off; checklist complete; ready to onboard next college by cloning environment.
+
+---
+
+## Folder structure (mono-repo)
+
+```
+collexus/
+  frontend/
+    app/                  # Next.js App Router
+      (public)            # SSR routes
+      app/                # CSR routes (authenticated)
+    components/
+    lib/                   # api client, auth helpers
+    styles/
+    env.d.ts
+  backend/
+    src/main/java/com/collexus/...
+      auth/
+      users/
+      projects/
+      publications/
+      events/
+      contests/
+      common/ (tenant, exceptions, dto)
+    src/main/resources/db/migration  # Flyway
+  infra/
+    docker/ (local compose for db + s3 emulator)
+    github/ (actions)
+  docs/
+    api-contracts.md
+    runbook-new-college.md
+```
+
+---
+
+## Role matrix (permissions)
+
+* **Student:** profile self-edit, create/edit own projects, RSVP, join contests, view resources.
+* **Teacher:** all student perms + create publications, create events, manage own content.
+* **Admin:** manage users/roles, college config, any content, contests create/close.
+* **Recruiter:** read-only access to opted-in profiles/projects + filters.
+
+---
+
+## Key implementation details
+
+* **Branding per college:** `CollegeConfig` fetched at boot & cached; Next.js injects theme tokens. Logo/colors pulled server-side for public SSR pages; CSR pages read from React context.
+* **Multi-tenant:** Start with **separate schema per college** (Flyway runs per schema). Every connection is opened with the college schema (via `tenant_key` → `schema` resolver).
+* **Auth flow:** `POST /auth/login` → `accessToken` (short) + `refreshToken` (httpOnly). Next.js attaches access token on SSR fetch; refresh on 401 via server action.
+* **File uploads:** Next.js signed upload URL (from API) → browser uploads to S3 directly → API gets callback or client posts the stored URL.
+* **Coding run stub:** Define `RunAdapter` interface in API. MVP: simulate compile/run with basic checker or a single Docker runner; later swap adapter to Judge0/self-host farm.
+* **Leaderboards:** computed per submission or via periodic aggregation; expose read-optimized view.
+
+---
+
+## Definition of Done (MVP)
+
+* Public SEO pages render fully server-side and index correctly.
+* All role flows work without console/network errors.
+* Contests (aptitude + coding) run end-to-end with leaderboard updates.
+* Admin can onboard a new college by setting env + running one deploy.
+* CI/CD green; error tracking active; basic test coverage for critical paths.
+
+---
+
+## Nice-to-haves if time permits
+
+* QR check-in for events; certificate generation (PDF) post-event.
+* Import from GitHub (projects) and Google Drive (certificates).
+* Analytics dashboard (charts from events/contests/projects).
+* Domain mapping automation (DNS API + deploy script).
+
+---
+
+If you want, I can turn this into a **GitHub Project board (columns by day)** and a **baseline ER diagram** you can share with collaborators.

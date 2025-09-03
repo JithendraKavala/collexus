@@ -5,15 +5,15 @@ services:
     image: postgres:16
     restart: unless-stopped
     environment:
-      POSTGRES_USER: collexus
-      POSTGRES_PASSWORD: collexus
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
       POSTGRES_DB: collexus
     ports:
       - "5433:5432"
     volumes:
       - dbdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U collexus -d collexus"]
+      test: ["CMD-SHELL", "pg_isready -U postgres -d collexus"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -35,6 +35,16 @@ services:
       interval: 30s
       timeout: 20s
       retries: 3
+
+  adminer:
+    image: adminer:latest
+    container_name: collexus_adminer
+    restart: unless-stopped
+    ports:
+      - "8081:8080"
+    depends_on:
+      db:
+        condition: service_healthy
 
 volumes:
   dbdata:

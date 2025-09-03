@@ -1,27 +1,38 @@
-server:
-  port: 8081
-
 spring:
+  application:
+    name: collexus-backend
+
   datasource:
     url: jdbc:postgresql://localhost:5433/collexus
     username: collexus
     password: collexus
     driver-class-name: org.postgresql.Driver
+
   jpa:
     hibernate:
-      ddl-auto: validate
+      ddl-auto: update
+    show-sql: false
     properties:
       hibernate:
         format_sql: true
-        jdbc.lob.non_contextual_creation: true
         dialect: org.hibernate.dialect.PostgreSQLDialect
-    open-in-view: false
-    show-sql: false
+
   flyway:
-    enabled: true
-    locations: classpath:db/migration
+    enabled: false
     baseline-on-migrate: true
-    validate-on-migrate: true
+    locations: classpath:db/migration
+    validate-on-migrate: false
+
+  devtools:
+    restart:
+      enabled: true
+      additional-paths: src/main/java
+      exclude: static/**,public/**,templates/**
+
+  security:
+    user:
+      name: admin
+      password: admin
 
 management:
   endpoints:
@@ -31,16 +42,27 @@ management:
   endpoint:
     health:
       show-details: always
-      show-components: always
+
+server:
+  port: 8083
+
+collexus:
+  tenant:
+    key: demo
+  security:
+    jwt:
+      secret: "my-super-secret-jwt-key-for-development-that-is-exactly-64-chars-long"
+      accessTtlMin: 1440 # 24 hours = 1 day
+      refreshTtlDays: 7 # 7 days
+      refreshCookieName: "collexus_refresh"
+      cookieDomain: "localhost"
+      secureCookie: false
+  admin:
+    email: "admin@demo.edu"
+    name: "Demo Admin"
+    password: "Admin@123"
 
 logging:
   level:
     com.collexus: DEBUG
     org.springframework.security: DEBUG
-
-collexus:
-  tenant:
-    key: demo         # stub for Day-1; later map from host
-  branding:
-    defaultName: "Collexus Demo College"
-
